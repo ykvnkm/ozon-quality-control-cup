@@ -27,7 +27,7 @@ from src.data import load_train  # noqa: E402
 from src.metric import format_score, score, validate_submission  # noqa: E402
 
 # Модули, которые нужны решению на инференсе
-SRC_MODULES = ["__init__.py", "featurizer.py", "rules.py", "model_v1.py"]
+SRC_MODULES = ["__init__.py", "featurizer.py", "rules.py", "model_v1.py", "model_v2.py"]
 
 
 def stage(sub_dir: Path) -> Path:

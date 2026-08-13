@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -55,6 +56,13 @@ def best_threshold(y, p):
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--c-grid", type=float, nargs="+", default=C_GRID)
+    ap.add_argument("--variants", nargs="+", default=["без правил", "с правилами"])
+    ap.add_argument("--out", default="data/processed/tune_v2.csv")
+    args = ap.parse_args()
+    c_grid, variants = args.c_grid, args.variants
+
     base = load_train()
     base["text"] = build_text(base)
 
@@ -64,8 +72,8 @@ def main() -> None:
     for seed in SEEDS:
         df = add_folds(base, grouped=True, seed=seed).reset_index(drop=True)
         for cat, cat_df in df.groupby("category"):
-            for variant in ("без правил", "с правилами"):
-                for C in C_GRID:
+            for variant in variants:
+                for C in c_grid:
                     oof.setdefault((cat, seed, variant, C), np.zeros(len(cat_df)))
 
             pos = {idx: i for i, idx in enumerate(cat_df.index)}
@@ -74,8 +82,9 @@ def main() -> None:
                 va = cat_df[cat_df.fold == fold]
                 mats = design(tr, va)
                 rows = [pos[i] for i in va.index]
-                for variant, (Xtr, Xva) in mats.items():
-                    for C in C_GRID:
+                for variant in variants:
+                    Xtr, Xva = mats[variant]
+                    for C in c_grid:
                         clf = LogisticRegression(max_iter=3000, C=C, class_weight="balanced")
                         clf.fit(Xtr, tr["label"].values)
                         oof[(cat, seed, variant, C)][rows] = clf.predict_proba(Xva)[:, 1]
@@ -86,8 +95,8 @@ def main() -> None:
     df0 = add_folds(base, grouped=True, seed=SEEDS[0]).reset_index(drop=True)
     for cat, cat_df in df0.groupby("category"):
         y = cat_df["label"].values
-        for variant in ("без правил", "с правилами"):
-            for C in C_GRID:
+        for variant in variants:
+            for C in c_grid:
                 f1s, thrs = [], []
                 for seed in SEEDS:
                     # порядок строк внутри категории одинаков: groupby сохраняет исходный порядок
@@ -111,8 +120,8 @@ def main() -> None:
     print(f"\nbinary_by_cat = {best.f1_mean.mean():.4f}")
 
     Path("data/processed").mkdir(parents=True, exist_ok=True)
-    res.to_csv("data/processed/tune_v2.csv", index=False)
-    print("Сводка: data/processed/tune_v2.csv")
+    res.to_csv(args.out, index=False)
+    print(f"Сводка: {args.out}")
 
 
 if __name__ == "__main__":
