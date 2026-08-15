@@ -30,3 +30,6 @@ venv/
 .DS_Store
 .idea/
 .vscode/
+
+# --- локально скачанные веса моделей ---
+models/

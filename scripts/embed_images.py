@@ -1,13 +1,13 @@
 """Эмбеддинги изображений товаров через CLIP — один раз, с кэшем на диск.
 
-Зачем CLIP, а не Qwen3-VL-Embedding-2B из списка организаторов: 2B-модель на
+Зачем SigLIP, а не Qwen3-VL-Embedding-2B из списка организаторов: 2B-модель на
 MPS считала бы 49 456 картинок часами, а transformers 4.45 её архитектуру не
-поддерживает. CLIP ViT-B/32 (150M) укладывается в десятки минут и позволяет
-проверить саму гипотезу «картинки дают сигнал» дёшево. Если гипотеза
-подтвердится, в контейнере на H100 можно будет заменить на модель из списка.
+поддерживает. SigLIP base (203M, Apache 2.0) укладывается в десятки минут и
+позволяет проверить саму гипотезу «картинки дают сигнал» дёшево. Если гипотеза
+подтвердится, в контейнере на H100 можно заменить на модель из списка.
 
 Правила это допускают: до 4B, открытая лицензия, модель можно положить в архив
-решения (лимит 5 ГБ, CLIP ViT-B/32 весит ~600 МБ).
+решения (лимит 5 ГБ, SigLIP base весит 812 МБ).
 
   python scripts/embed_images.py --limit 500     # быстрая проверка
   python scripts/embed_images.py                 # все товары
@@ -28,8 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.data import load_train  # noqa: E402
 
 IMAGES = Path("data/raw/images")
-OUT = Path("data/processed/img_emb_clip.npy")
-MODEL = "openai/clip-vit-base-patch32"
+OUT = Path("data/processed/img_emb_siglip.npy")
+MODEL = "models/siglip-base"
 VALID = {".jpg", ".jpeg", ".png"}
 
 
@@ -54,14 +54,15 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--max-images", type=int, default=5)
     ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--model", default=MODEL)
     args = ap.parse_args()
 
-    from transformers import CLIPModel, CLIPProcessor
+    from transformers import AutoModel, AutoProcessor
 
     device = pick_device()
-    print(f"устройство: {device}, модель: {MODEL}", flush=True)
-    proc = CLIPProcessor.from_pretrained(MODEL)
-    model = CLIPModel.from_pretrained(MODEL).to(device).eval()
+    print(f"устройство: {device}, модель: {args.model}", flush=True)
+    proc = AutoProcessor.from_pretrained(args.model)
+    model = AutoModel.from_pretrained(args.model).to(device).eval()
 
     df = load_train()
     if args.limit:
@@ -75,8 +76,7 @@ def main() -> None:
             flat.append((i, p))
     print(f"товаров {len(ids)}, картинок {len(flat)}", flush=True)
 
-    dim = model.config.projection_dim
-    sums = np.zeros((len(ids), dim), dtype=np.float32)
+    sums = None  # размерность узнаём из первого батча
     counts = np.zeros(len(ids), dtype=np.int32)
 
     t0 = time.time()
@@ -96,6 +96,8 @@ def main() -> None:
         with torch.no_grad():
             emb = model.get_image_features(**inputs)
         emb = torch.nn.functional.normalize(emb, dim=-1).float().cpu().numpy()
+        if sums is None:
+            sums = np.zeros((len(ids), emb.shape[1]), dtype=np.float32)
         for r, e in zip(rows, emb):
             sums[r] += e
             counts[r] += 1
