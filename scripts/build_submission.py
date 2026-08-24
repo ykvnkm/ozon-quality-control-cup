@@ -27,7 +27,8 @@ from src.data import load_train  # noqa: E402
 from src.metric import format_score, score, validate_submission  # noqa: E402
 
 # Модули, которые нужны решению на инференсе
-SRC_MODULES = ["__init__.py", "featurizer.py", "rules.py", "model_v1.py", "model_v2.py"]
+SRC_MODULES = ["__init__.py", "featurizer.py", "rules.py", "model_v1.py",
+               "model_v2.py", "model_v3.py", "model_v4.py", "llm_rules.py"]
 
 
 def stage(sub_dir: Path) -> Path:
@@ -94,6 +95,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("name", help="имя папки в submissions/, например v1_text")
     ap.add_argument("--skip-test", action="store_true")
+    ap.add_argument("--n", type=int, default=800, help="товаров в прогоне-имитации")
     args = ap.parse_args()
 
     sub_dir = ROOT / "submissions" / args.name
@@ -105,7 +107,7 @@ def main() -> None:
     print("  модули src/ скопированы:", ", ".join(SRC_MODULES))
 
     if not args.skip_test:
-        smoke_test(sub_dir)
+        smoke_test(sub_dir, n=args.n)
 
     zip_path = pack(sub_dir)
     size_mb = zip_path.stat().st_size / 1e6
