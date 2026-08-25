@@ -192,14 +192,31 @@ def main():
     model.print_trainable_parameters()
 
     out_dir = f"{DRIVE}/lora_fold{a.fold}"
+
+    # Состав TrainingArguments заметно менялся между версиями transformers
+    # (в 5.x, например, нет warmup_ratio). Отбираем по фактической сигнатуре,
+    # чтобы очередное переименование не роняло прогон целиком.
+    import inspect
+    wanted = dict(
+        output_dir=out_dir, num_train_epochs=a.epochs,
+        per_device_train_batch_size=1, gradient_accumulation_steps=8,
+        learning_rate=a.lr, warmup_ratio=0.05, warmup_steps=10,
+        lr_scheduler_type="cosine", fp16=True, logging_steps=20,
+        save_steps=200, save_total_limit=2, report_to=[],
+        gradient_checkpointing=True, optim="paged_adamw_8bit")
+    allowed = set(inspect.signature(TrainingArguments.__init__).parameters)
+    if "warmup_ratio" in allowed:
+        wanted.pop("warmup_steps", None)
+    else:
+        wanted.pop("warmup_ratio", None)
+    dropped = [k for k in wanted if k not in allowed]
+    kwargs = {k: v for k, v in wanted.items() if k in allowed}
+    if dropped:
+        print(f"  эта версия transformers не знает: {dropped} — пропущены", flush=True)
+
     trainer = Trainer(
         model=model, train_dataset=DS(tr_idx), data_collator=collate,
-        args=TrainingArguments(
-            output_dir=out_dir, num_train_epochs=a.epochs,
-            per_device_train_batch_size=1, gradient_accumulation_steps=8,
-            learning_rate=a.lr, warmup_ratio=0.05, lr_scheduler_type="cosine",
-            fp16=True, logging_steps=20, save_steps=200, save_total_limit=2,
-            report_to=[], gradient_checkpointing=True, optim="paged_adamw_8bit"))
+        args=TrainingArguments(**kwargs))
     t0 = time.time()
     trainer.train()
     print(f"обучение заняло {(time.time()-t0)/60:.0f} мин")
