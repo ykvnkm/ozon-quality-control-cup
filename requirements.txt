@@ -1,0 +1,18 @@
+# Текстовые решения v1–v2 и все оценки на кэшированных признаках
+numpy>=2.0
+pandas>=2.2
+scipy>=1.13
+scikit-learn>=1.5
+joblib>=1.4
+
+# Скоры и векторы LLM (v3–v4); Qwen3.5 нужен transformers 5
+torch>=2.4
+transformers>=5.0
+accelerate>=1.0
+pillow>=10.0
+
+# Только для отдельных экспериментов
+peft>=0.13           # scripts/colab_lora.py
+bitsandbytes>=0.44   # scripts/colab_lora.py, 4-битная база на T4
+mlx>=0.25            # scripts/llm_score.py, локальный скоринг на Apple Silicon
+mlx-lm>=0.25
